@@ -1,0 +1,63 @@
+# Unbreak
+# > General
+DOMAIN,app.adjust.com
+DOMAIN,app.appsflyer.com
+DOMAIN,bdtj.tagtic.cn
+# > Alibaba
+DOMAIN,log.mmstat.com
+DOMAIN,sycm.mmstat.com
+# > Google
+DOMAIN-SUFFIX,blog.google // Google Blog
+DOMAIN-SUFFIX,googletraveladservices.com // Google Flights
+DOMAIN,clientservices.googleapis.com
+DOMAIN,dl.google.com
+DOMAIN,dl.l.google.com
+DOMAIN,update.googleapis.com
+#DOMAIN,translate.googleapis.com
+# >> Firebase Cloud Messaging
+DOMAIN,mtalk.google.com
+DOMAIN,alt1-mtalk.google.com
+DOMAIN,alt2-mtalk.google.com
+DOMAIN,alt3-mtalk.google.com
+DOMAIN,alt4-mtalk.google.com
+DOMAIN,alt5-mtalk.google.com
+DOMAIN,alt6-mtalk.google.com
+DOMAIN,alt7-mtalk.google.com
+DOMAIN,alt8-mtalk.google.com
+# >> Paramount+
+# DOMAIN,pubads.g.doubleclick.net
+# > Tencent
+DOMAIN,fairplay.l.qq.com
+DOMAIN,livew.l.qq.com
+DOMAIN,vd.l.qq.com
+DOMAIN,vi.l.qq.com
+# > Strava
+DOMAIN,analytics.strava.com
+# > Umeng
+DOMAIN,msg.umeng.com
+DOMAIN,msg.umengcloud.com
+
+# > VPS
+#AMD圣保罗
+IP-CIDR,129.148.49.143/22
+#AMD悉尼
+IP-CIDR,192.9.179.207/22
+#AMD春川
+IP-CIDR,146.56.98.204/22
+#ARM悉尼
+IP-CIDR,168.138.107.243/22
+#ARM春川
+IP-CIDR,146.56.116.153/22
+#AT旧金山
+IP-CIDR,45.58.38.137/22
+#Az日本
+IP-CIDR,20.63.149.145/22
+#Az香港
+IP-CIDR,20.205.45.231/22
+#DO新加坡
+IP-CIDR,128.199.214.105/22
+#DO旧金山
+IP-CIDR,143.244.182.110/22
+#DO纽约
+IP-CIDR,137.184.105.150/22
+
