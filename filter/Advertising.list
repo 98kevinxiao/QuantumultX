@@ -372,6 +372,17 @@ host, ut.taobao.com, reject
 #抖音
 host-keyword, bds.snssdk.com, reject
 host-keyword, p3.pstatp.com, reject
+#spotify
+host, aet.spotify.com, reject
+host, ads.spotify.com, reject
+host, ads-fa.spotify.com, reject
+host, adeventtracker.spotify.com, reject
+host, adstats.spotify.com, reject
+host, analytics.spotify.com, reject
+host, tracking.spotify.com, reject
+host, log.spotify.com, reject
+host, sponsored-recommendations.spotify.com, reject
+host, redirect.spotify.net, reject
 
 #网易云
 host, iadmusicmat.music.126.net, reject
