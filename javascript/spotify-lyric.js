@@ -45,7 +45,7 @@ Spotify歌词翻译 = type=http-response,pattern=^https:\/\/(?:[A-Za-z0-9-]+-)?s
 - 网易云搜索目前只取第一条结果，翻唱版可能补错，后面再加打分筛选。
 - Surge 和 Loon 需要 >= iOS 15。
 */
-// 注意: QX 版只用 Google，不用填密钥；选 Microsoft / Baidu 时才要填对应密钥，没填会弹通知提醒，歌词不翻译。
+// 注意: QX 版默认 Google（失败自动改必应兜底），不用填密钥；选 Microsoft / Baidu 时才要填对应密钥，没填会弹通知提醒，歌词不翻译。
 // 翻译源 vendor：Google（默认，免费免密钥）、Microsoft（需 msKey + msRegion）、Baidu（需 appid + securityKey）
 // 歌词类型 types：Translate 翻译、External 补词，默认两者都做；只写 Translate 就不补词，只写 External 就不翻译
 // 语言：不设选项，统一全部翻译成中文，双语原文在上、译文在下
@@ -265,7 +265,7 @@ function translateLyrics(colorLyricsResponseObj, targetStatus) {
         console.log('翻译成功');
         // 翻译来源通知：每次翻译成功都弹一条，告诉用户这首歌是谁翻的（谷歌/微软/百度），方便确认参数改没改对
         // 走 INFO 级：日志等级 INFO（默认+来源）与 DEBUG（全部）时显示，WARN（默认）时不显示
-        const vendorCN = { 'google': '谷歌', 'microsoft': '微软', 'baidu': '百度' }[actualVendor || vendor] || (actualVendor || vendor);
+        const vendorCN = { 'google': '谷歌', 'microsoft': '微软', 'baidu': '百度', 'bing': '必应' }[actualVendor || vendor] || (actualVendor || vendor);
         infoMsg('歌词翻译', '来自' + vendorCN + '翻译');
         // 双语直接写进主歌词：每行原文在上、中文译文在下；alternatives 同时保留译文
         const transWords = colorLyricsResponseObj.lyrics.lines.map(line =>
@@ -284,13 +284,13 @@ function translateLyrics(colorLyricsResponseObj, targetStatus) {
     };
     if (vendor === 'microsoft') translateMicrosoft(query, queryLines, (m) => {
         if (m && m.size) onResult(m, 'microsoft');
-        else { infoMsg('歌词翻译', '微软翻译失败，改用谷歌翻译'); translateGoogle(query, (g) => onResult(g, 'google'), src, tgt); }
+        else { infoMsg('歌词翻译', '微软翻译失败，改用谷歌翻译'); translateGoogle(query, (g) => { if (g && g.size) onResult(g, 'google'); else { infoMsg('歌词翻译', '谷歌翻译失败，改用必应翻译'); translateBing(query, queryLines, (b) => onResult(b, 'bing')); } }, src, tgt); }
     }, src, tgt);
     else if (vendor === 'baidu') translateBaidu(query, (m) => {
         if (m && m.size) onResult(m, 'baidu');
-        else { infoMsg('歌词翻译', '百度翻译失败，改用谷歌翻译'); translateGoogle(query, (g) => onResult(g, 'google'), src, tgt); }
+        else { infoMsg('歌词翻译', '百度翻译失败，改用谷歌翻译'); translateGoogle(query, (g) => { if (g && g.size) onResult(g, 'google'); else { infoMsg('歌词翻译', '谷歌翻译失败，改用必应翻译'); translateBing(query, queryLines, (b) => onResult(b, 'bing')); } }, src, tgt); }
     }, src, tgt);
-    else translateGoogle(query, (g) => onResult(g, 'google'), src, tgt); // 默认 Google，免费免密钥
+    else translateGoogle(query, (g) => { if (g && g.size) onResult(g, 'google'); else { infoMsg('歌词翻译', '谷歌翻译失败，改用必应翻译'); translateBing(query, queryLines, (b) => onResult(b, 'bing')); } }, src, tgt); // 默认 Google，免费免密钥
 }
 
 // Google 免费接口（translate.googleapis.com），不用密钥
@@ -365,6 +365,57 @@ function tryGoogleFallback(query, cb, srcCode, tgtCode) {
             if (line.trim() && dst) transMap.set(line.trim(), dst);
         });
         cb(transMap.size ? transMap : null);
+    });
+}
+
+
+// 必应翻译（免费免密钥，网页版接口）：谷歌两个接口都失败时兜底
+// 先打开必应翻译页拿 IG / token / key，再分段 POST 翻译；每段不超过约 800 字，逐段顺序请求
+// 源语言自动检测，目标固定简体中文（本脚本只翻中文）
+function translateBing(query, queryLines, cb) {
+    const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+    commonApi.get({ url: "https://www.bing.com/translator", headers: { "User-Agent": UA }, timeout: NET_TIMEOUT }, (error, response, data) => {
+        if (error || !response || response.status !== 200 || !data) { cb(null); return; }
+        const ig = (String(data).match(/IG:"([^"]+)"/) || [])[1];
+        const abuse = String(data).match(/params_AbusePreventionHelper\s*=\s*\[(\d+),"([^"]+)"/);
+        if (!ig || !abuse) { cb(null); return; }
+        const key = abuse[1], token = abuse[2];
+        // 按行分段，每段约 800 字以内
+        const chunks = [];
+        let cur = [];
+        let curLen = 0;
+        for (const line of queryLines) {
+            if (cur.length && curLen + line.length + 1 > 800) { chunks.push(cur); cur = []; curLen = 0; }
+            cur.push(line); curLen += line.length + 1;
+        }
+        if (cur.length) chunks.push(cur);
+        const transMap = new Map();
+        let idx = 0;
+        const next = () => {
+            if (idx >= chunks.length) { cb(transMap.size ? transMap : null); return; }
+            const lines = chunks[idx++];
+            const body = "fromLang=auto-detect&to=zh-Hans&text=" + encodeURIComponent(lines.join("\n"))
+                + "&token=" + encodeURIComponent(token) + "&key=" + encodeURIComponent(key);
+            commonApi.post({
+                url: "https://www.bing.com/ttranslatev3?isVertical=1&IG=" + encodeURIComponent(ig) + "&IID=translator.5023.1",
+                headers: { "User-Agent": UA, "Content-Type": "application/x-www-form-urlencoded" },
+                body,
+                timeout: NET_TIMEOUT,
+            }, (e2, r2, d2) => {
+                if (e2 || !r2 || r2.status !== 200 || !d2) { cb(transMap.size ? transMap : null); return; }
+                let result;
+                try { result = JSON.parse(d2); } catch (e) { cb(transMap.size ? transMap : null); return; }
+                const text = result && result[0] && result[0].translations && result[0].translations[0] && result[0].translations[0].text;
+                if (typeof text !== 'string' || !text.trim()) { cb(transMap.size ? transMap : null); return; }
+                const transLines = text.split("\n");
+                lines.forEach((line, i) => {
+                    const dst = (transLines[i] || '').trim();
+                    if (line.trim() && dst) transMap.set(line.trim(), dst);
+                });
+                next();
+            });
+        };
+        next();
     });
 }
 
