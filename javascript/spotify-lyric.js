@@ -303,10 +303,8 @@ function translateGoogle(query, cb, src, tgt) {
     const tgtCode = LANG_GOOGLE[tgt] || 'zh';
     // 中文目标先走 clients5（繁转简更稳），失败回退主接口；其他语言反过来。两边都失败才报错
     if (targetIsChinese()) {
-        tryGoogleFallback(query, (m) => {
-            if (m && m.size) cb(m);
-            else tryGoogleMain(query, cb, srcCode, tgtCode);
-        }, srcCode, tgtCode);
+        // 中文目标只走 clients5，失败直接交必应兜底，不再等主接口（主接口常被限流，省时间防脚本超时）
+        tryGoogleFallback(query, cb, srcCode, tgtCode);
     } else {
         tryGoogleMain(query, (m) => {
             if (m && m.size) cb(m);
@@ -369,18 +367,14 @@ function tryGoogleFallback(query, cb, srcCode, tgtCode) {
 }
 
 
-// 必应翻译（免费免密钥，网页版接口）：谷歌两个接口都失败时兜底
-// 先打开必应翻译页拿 IG / token / key，再分段 POST 翻译；每段不超过约 800 字，逐段顺序请求
+// 必应翻译（免费免密钥，网页版接口）：谷歌接口失败时兜底
+// IG / token / key 缓存 50 分钟，避免每首歌都拉必应翻译页；分段并行请求，防脚本超时
 // 源语言自动检测，目标固定简体中文（本脚本只翻中文）
 function translateBing(query, queryLines, cb) {
     const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
-    commonApi.get({ url: "https://www.bing.com/translator", headers: { "User-Agent": UA }, timeout: NET_TIMEOUT }, (error, response, data) => {
-        if (error || !response || response.status !== 200 || !data) { cb(null); return; }
-        const ig = (String(data).match(/IG:"([^"]+)"/) || [])[1];
-        const abuse = String(data).match(/params_AbusePreventionHelper\s*=\s*\[(\d+),"([^"]+)"/);
-        if (!ig || !abuse) { cb(null); return; }
-        const key = abuse[1], token = abuse[2];
-        // 按行分段，每段约 800 字以内
+    let done = false;
+    const finish = (m) => { if (!done) { done = true; cb(m); } };
+    const runChunks = (ig, key, token, fromCache) => {
         const chunks = [];
         let cur = [];
         let curLen = 0;
@@ -390,10 +384,9 @@ function translateBing(query, queryLines, cb) {
         }
         if (cur.length) chunks.push(cur);
         const transMap = new Map();
-        let idx = 0;
-        const next = () => {
-            if (idx >= chunks.length) { cb(transMap.size ? transMap : null); return; }
-            const lines = chunks[idx++];
+        let remaining = chunks.length;
+        if (!remaining) { finish(null); return; }
+        chunks.forEach((lines) => {
             const body = "fromLang=auto-detect&to=zh-Hans&text=" + encodeURIComponent(lines.join("\n"))
                 + "&token=" + encodeURIComponent(token) + "&key=" + encodeURIComponent(key);
             commonApi.post({
@@ -402,20 +395,43 @@ function translateBing(query, queryLines, cb) {
                 body,
                 timeout: NET_TIMEOUT,
             }, (e2, r2, d2) => {
-                if (e2 || !r2 || r2.status !== 200 || !d2) { cb(transMap.size ? transMap : null); return; }
-                let result;
-                try { result = JSON.parse(d2); } catch (e) { cb(transMap.size ? transMap : null); return; }
-                const text = result && result[0] && result[0].translations && result[0].translations[0] && result[0].translations[0].text;
-                if (typeof text !== 'string' || !text.trim()) { cb(transMap.size ? transMap : null); return; }
-                const transLines = text.split("\n");
-                lines.forEach((line, i) => {
-                    const dst = (transLines[i] || '').trim();
-                    if (line.trim() && dst) transMap.set(line.trim(), dst);
-                });
-                next();
+                try {
+                    if (!e2 && r2 && r2.status === 200 && d2) {
+                        const result = JSON.parse(d2);
+                        const text = result && result[0] && result[0].translations && result[0].translations[0] && result[0].translations[0].text;
+                        if (typeof text === 'string' && text.trim()) {
+                            const transLines = text.split("\n");
+                            lines.forEach((line, i) => {
+                                const dst = (transLines[i] || '').trim();
+                                if (line.trim() && dst) transMap.set(line.trim(), dst);
+                            });
+                        }
+                    }
+                } catch (e) {}
+                if (--remaining === 0) {
+                    if (!transMap.size && fromCache) {
+                        try { commonApi.setdata('', 'spotify-bing-auth'); } catch (e) {}
+                    }
+                    finish(transMap.size ? transMap : null);
+                }
             });
-        };
-        next();
+        });
+    };
+    // 先用缓存的必应凭据
+    try {
+        const cached = JSON.parse(commonApi.getdata('spotify-bing-auth') || 'null');
+        if (cached && cached.ig && cached.key && cached.token && Date.now() - cached.at < 50 * 60 * 1000) {
+            runChunks(cached.ig, cached.key, cached.token, true);
+            return;
+        }
+    } catch (e) {}
+    commonApi.get({ url: "https://www.bing.com/translator", headers: { "User-Agent": UA }, timeout: NET_TIMEOUT }, (error, response, data) => {
+        if (error || !response || response.status !== 200 || !data) { finish(null); return; }
+        const ig = (String(data).match(/IG:"([^"]+)"/) || [])[1];
+        const abuse = String(data).match(/params_AbusePreventionHelper\s*=\s*\[(\d+),"([^"]+)"/);
+        if (!ig || !abuse) { finish(null); return; }
+        try { commonApi.setdata(JSON.stringify({ ig, key: abuse[1], token: abuse[2], at: Date.now() }), 'spotify-bing-auth'); } catch (e) {}
+        runChunks(ig, abuse[1], abuse[2], false);
     });
 }
 
