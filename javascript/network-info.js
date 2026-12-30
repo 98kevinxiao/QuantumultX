@@ -1,3 +1,17 @@
+/*
+ * network-info — 网络信息面板（Quantumult X）
+ * 基于 CC13594759/QuantumultX 的 network-info.js 修改，接口均为公用免费接口、无需密钥。
+ * 本版改动：修复乱码；节点域名解析改阿里 DoH 的 HTTPS 地址；补参数说明。
+ * 注：ip-api.com 免费版只支持 HTTP（HTTPS 需付费），故保留明文；介意可删该源。
+ *
+ * 参数（$argument，& 分隔）：
+ *   MASK=1    IP 与地址打码（截图分享用）
+ *   SSID=1    显示 Wi-Fi 名称      LAN=1   显示局域网 IP
+ *   IPv6=1    显示 IPv6           ORG=1   显示组织
+ *   FLAG=0    不显示国旗          TIMEOUT=2.5  单请求超时（秒）
+ *   notify=1  强制发通知
+ * 用法：面板脚本 / event-network / script-analyze-echo-response 均可。
+ */
 const NAME = 'network-info'
 
 function httpGet(opt) {
@@ -391,12 +405,12 @@ async function resolveDomain(domain) {
   if (isIPv4(domain)) return { IP: domain }
   if (isIPv6(domain)) return { IP: domain }
   try {
-    const resp = await http({ url: `http://223.6.6.6/resolve?name=${domain}&type=A&short=1` })
+    const resp = await http({ url: `https://dns.alidns.com/resolve?name=${domain}&type=A&short=1` })
     const answers = JSON.parse(resp.body || '[]')
     if (answers.length) return { IP: answers[answers.length - 1] }
   } catch (e) {}
   try {
-    const resp = await http({ url: `http://223.6.6.6/resolve?name=${domain}&type=AAAA&short=1` })
+    const resp = await http({ url: `https://dns.alidns.com/resolve?name=${domain}&type=AAAA&short=1` })
     const answers = JSON.parse(resp.body || '[]')
     return { IP: answers[answers.length - 1] }
   } catch (e) { return { IP: '' } }
