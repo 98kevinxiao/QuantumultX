@@ -1,12 +1,12 @@
 // QX面板 v2 - Scriptable 中号小组件，还原版
 // 圈X远程重写: https://raw.githubusercontent.com/SylvanRoe/Scripting/main/DashBoard-Kit/qx_dashboard.conf
-const BLUE = new Color("#5aa9e6"), GREEN = new Color("#2ecc8f"), ORANGE = new Color("#f39c4a"), WHITE = Color.white(), GRAY = new Color("#9fb3c8"), CARD = new Color("#1c2a42", 0.9);
+const IS_DARK = Device.isUsingDarkAppearance();
+const BLUE = new Color(IS_DARK ? "#5aa9e6" : "#1a6fb5"), GREEN = new Color(IS_DARK ? "#2ecc8f" : "#0f8a5f"), ORANGE = new Color("#f39c4a"), WHITE = IS_DARK ? Color.white() : new Color("#16233a"), GRAY = new Color(IS_DARK ? "#9fb3c8" : "#5a6b7d"), CARD = new Color(IS_DARK ? "#1c2a42" : "#ffffff", 0.9);
 
 async function getJSON(url) { try { const r = new Request(url); r.timeoutInterval = 5; return await r.loadJSON(); } catch (e) { return null; } }
-const SUB_URL = "https://980427.xyz/api/v1/client/subscribe?token=095581abffe87b608d7087a2897f3fdf&flag=meta";
 const qx = await getJSON("http://qx.lan/api?action=status");
-let up="--", down="--";
-try { const r=new Request(SUB_URL); r.timeoutInterval=5; await r.load(); const h=r.response.headers["subscription-userinfo"]||r.response.headers["Subscription-Userinfo"]||""; const m={}; h.split(";").forEach(x=>{const [k,v]=x.trim().split("="); m[k]=Number(v)}); const fmt=b=>b>=1073741824?(b/1073741824).toFixed(2)+" GB":(b/1048576).toFixed(1)+" MB"; if(m.download!==undefined){down=fmt(m.download); up=fmt(m.upload);} } catch(e) {}
+let latency = "--";
+try { const t0 = Date.now(); const r = new Request("https://www.google.com/generate_204"); r.timeoutInterval = 5; await r.load(); latency = (Date.now() - t0) + " ms"; } catch(e) {}
 const ip = await getJSON("http://ip-api.com/json/?lang=zh-CN&fields=status,country,city,isp,query,proxy,hosting,mobile");
 const modeMap = { filter: "规则分流", all_proxy: "全部代理", all_direct: "全部直连" };
 const mode = qx ? (modeMap[qx.running_mode] || qx.running_mode) : "未连接";
@@ -24,14 +24,14 @@ const runtime = Math.floor(mins/60) + "h " + (mins%60) + "m";
 
 const w = new ListWidget();
 const grad = new LinearGradient();
-grad.colors = [new Color("#101828"), new Color("#16233a")];
+grad.colors = IS_DARK ? [new Color("#101828"), new Color("#16233a")] : [new Color("#eef4fb"), new Color("#dde9f5")];
 grad.locations = [0, 1];
 w.backgroundGradient = grad;
 w.setPadding(12, 14, 12, 14);
 
 function txt(s, str, size, color, bold) { const t = s.addText(String(str)); t.font = bold ? Font.boldSystemFont(size) : Font.systemFont(size); t.textColor = color || WHITE; t.lineLimit = 1; return t; }
 function icon(s, name, size, color) { const sym = SFSymbol.named(name); sym.applyFont(Font.systemFont(size)); const img = s.addImage(sym.image); img.imageSize = new Size(size, size); img.tintColor = color; return img; }
-function divider(s) { const d = s.addStack(); d.size = new Size(1, 34); d.backgroundColor = new Color("#ffffff", 0.12); }
+function divider(s) { const d = s.addStack(); d.size = new Size(1, 34); d.backgroundColor = new Color(IS_DARK ? "#ffffff" : "#16233a", 0.12); }
 
 // 顶栏
 const top = w.addStack(); top.centerAlignContent();
@@ -41,24 +41,24 @@ txt(top, " ●", 9, qx ? GREEN : ORANGE);
 top.addSpacer();
 icon(top, "clock", 12, BLUE); txt(top, " " + runtime + "  ", 12, GRAY);
 icon(top, "arrow.clockwise", 12, BLUE); top.addSpacer(8);
-const pill = top.addStack(); pill.backgroundColor = new Color("#23406b"); pill.cornerRadius = 10; pill.setPadding(3, 9, 3, 9);
+const pill = top.addStack(); pill.backgroundColor = new Color(IS_DARK ? "#23406b" : "#cfe3f7"); pill.cornerRadius = 10; pill.setPadding(3, 9, 3, 9);
 txt(pill, mode, 11, BLUE, true);
 w.addSpacer(9);
 
 // 中卡
 const card = w.addStack(); card.backgroundColor = CARD; card.cornerRadius = 16; card.setPadding(10, 12, 10, 12); card.centerAlignContent();
-const left = card.addStack(); left.layoutVertically();
-txt(left, purity, 26, BLUE, true);
-const gl = left.addStack(); gl.centerAlignContent(); txt(gl, "纯净指数", 11, GRAY);
+const left = card.addStack(); left.layoutVertically(); left.size = new Size(56, 0);
+const pl = left.addStack(); pl.centerAlignContent(); pl.addSpacer(); txt(pl, purity, 26, BLUE, true); pl.addSpacer();
+const gl = left.addStack(); gl.centerAlignContent(); gl.addSpacer(); txt(gl, "纯净指数", 9, GRAY); gl.addSpacer();
 card.addSpacer(); divider(card); card.addSpacer();
-const mid = card.addStack(); mid.layoutVertically();
-txt(mid, ip ? ip.query : "--", 13, WHITE, true);
-txt(mid, ip ? ip.isp : "--", 11, GRAY);
+const mid = card.addStack(); mid.layoutVertically(); mid.size = new Size(150, 0);
+const mp = mid.addStack(); mp.centerAlignContent(); mp.addSpacer(); txt(mp, ip ? ip.query : "--", 15, WHITE, true); mp.addSpacer();
+const mi = mid.addStack(); mi.centerAlignContent(); mi.addSpacer(); txt(mi, ip ? ip.isp : "--", 11, GRAY); mi.addSpacer();
 card.addSpacer(); divider(card); card.addSpacer();
-const right = card.addStack(); right.layoutVertically();
-const r1 = right.addStack(); r1.centerAlignContent(); icon(r1, "arrow.down.circle.fill", 13, GREEN); txt(r1, " " + down, 13, WHITE, true);
+const right = card.addStack(); right.layoutVertically(); right.size = new Size(72, 0);
+const r1 = right.addStack(); r1.centerAlignContent(); r1.addSpacer(); icon(r1, "globe", 11, ORANGE); txt(r1, " " + (ip ? ip.city : "--"), 11, WHITE, true); r1.addSpacer();
 right.addSpacer(4);
-const r2 = right.addStack(); r2.centerAlignContent(); icon(r2, "arrow.up.circle.fill", 13, ORANGE); txt(r2, " " + up, 13, WHITE, true);
+const r2 = right.addStack(); r2.centerAlignContent(); icon(r2, "bolt.fill", 9, GREEN); txt(r2, " 延迟 " + latency, 9, WHITE, true);
 w.addSpacer(10);
 
 // 底栏
