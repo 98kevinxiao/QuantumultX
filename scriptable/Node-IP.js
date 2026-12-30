@@ -1,5 +1,6 @@
 // IP信息概览 - Scriptable 中号小组件
-const GREEN = new Color("#1a7a4a"), DARK = new Color("#222222"), GRAY = new Color("#666666"), RED = new Color("#a03060");
+const IS_DARK = Device.isUsingDarkAppearance();
+const GREEN = new Color(IS_DARK ? "#4ade80" : "#1a7a4a"), DARK = new Color(IS_DARK ? "#f2f2f2" : "#222222"), GRAY = new Color(IS_DARK ? "#b8b8b8" : "#666666"), RED = new Color(IS_DARK ? "#ff8fab" : "#a03060");
 async function getJSON(url) { try { const r = new Request(url); r.timeoutInterval = 6; return await r.loadJSON(); } catch (e) { return null; } }
 const ip = await getJSON("http://ip-api.com/json/?lang=zh-CN&fields=status,country,regionName,city,lat,lon,isp,org,as,query,proxy,hosting,mobile");
 
@@ -22,13 +23,13 @@ if (ip && ip.lat) {
     const scale = 400 / 256;
     const px = (fx - tx) * 256 * scale, py = (fy - ty) * 256 * scale;
     for (const dx of [-1,0,1]) for (const dy of [-1,0,1]) { const im = imgs[dx+","+dy]; if (im) ctx.drawImageInRect(im, new Rect(560 - px + dx*400, 160 - py + dy*400, 400, 400)); }
-    for (let i=0;i<680;i++){ const a = i<227?0.97:Math.max(0.05,0.97-(i-227)/453*0.92); ctx.setFillColor(new Color("#ffffff", a)); ctx.fillRect(new Rect(i,0,1,320)); }
+    for (let i=0;i<680;i++){ const a = i<227?0.97:Math.max(0.05,0.97-(i-227)/453*0.92); ctx.setFillColor(new Color(IS_DARK ? "#111111" : "#ffffff", a)); ctx.fillRect(new Rect(i,0,1,320)); }
     // 定位针
     ctx.setFillColor(new Color("#e74c3c")); ctx.fillEllipse(new Rect(560-11, 160-28, 22, 22));
     ctx.setFillColor(Color.white()); ctx.fillEllipse(new Rect(560-4, 160-21, 8, 8));
     w.backgroundImage = ctx.getImage();
-  } catch (e) { w.backgroundColor = Color.white(); }
-} else w.backgroundColor = Color.white();
+  } catch (e) { w.backgroundColor = IS_DARK ? new Color("#111111") : Color.white(); }
+} else w.backgroundColor = IS_DARK ? new Color("#111111") : Color.white();
 
 function txt(s, str, size, color, bold) { const t = s.addText(String(str)); t.font = bold ? Font.boldSystemFont(size) : Font.systemFont(size); t.textColor = color || DARK; t.lineLimit = 1; return t; }
 function icon(s, name, size, color) { const sym = SFSymbol.named(name); sym.applyFont(Font.systemFont(size)); const img = s.addImage(sym.image); img.imageSize = new Size(size, size); img.tintColor = color; }
@@ -38,7 +39,7 @@ function row(ic, label, value) {
   w.addSpacer(7);
 }
 
-txt(w, "IP 信息概览", 20, GREEN, true);
+txt(w, "IP 信息", 20, GREEN, true);
 w.addSpacer(10);
 if (ip && ip.status === "success") {
   row("mappin.and.ellipse", "位置", ip.country + " · " + ip.city);
